@@ -1,69 +1,63 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: nexora-postgres
     environment:
-      POSTGRES_DB: nexora_erp
-      POSTGRES_USER: nexora
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexora_secure_2024}
+      POSTGRES_DB: ${POSTGRES_DB:-fouzana}
+      POSTGRES_USER: ${POSTGRES_USER:-fouzana}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/init-sql:/docker-entrypoint-initdb.d
-    ports:
-      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora_erp"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+    restart: unless-stopped
     networks:
-      - nexora-network
+      - erp
 
   backend:
     build:
       context: ./backend
-      dockerfile: Dockerfile
-    container_name: nexora-backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://nexora:${POSTGRES_PASSWORD:-nexora_secure_2024}@postgres:5432/nexora_erp
-      SECRET_KEY: ${SECRET_KEY:-your-super-secret-key-change-in-production-min-32-chars}
-      ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 30
-      REFRESH_TOKEN_EXPIRE_DAYS: 7
-      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      ENVIRONMENT: development
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./backend:/app
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fouzana}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-fouzana}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-fr}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-MAD}
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
     networks:
-      - nexora-network
+      - erp
+    volumes:
+      - uploads_data:/app/uploads
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "alembic upgrade head &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-    container_name: nexora-frontend
     ports:
-      - "3000:80"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      - "${FOUZANA_HTTP_PORT:-8080}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
-      - nexora-network
+      - erp
 
 volumes:
   postgres_data:
+  uploads_data:
 
 networks:
-  nexora-network:
-    driver: bridge
+  erp:

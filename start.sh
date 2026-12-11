@@ -100,33 +100,8 @@ setup_backend() {
     fi
     print_success "Backend dependencies installed"
 
-    # Create .env if not exists
-    if [ ! -f ".env" ]; then
-        print_step "Creating .env file..."
-        cat > .env << 'ENVEOF'
-# FOUZANA ERP Configuration
-ENVIRONMENT=development
-DEBUG=true
-
-# Database (SQLite for dev)
-DATABASE_URL=sqlite+aiosqlite:///./fouzana.db
-
-# Security
-SECRET_KEY=dev-secret-key-change-in-production
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-REFRESH_TOKEN_EXPIRE_DAYS=7
-
-# CORS
-CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]
-
-# Localization
-DEFAULT_LANGUAGE=fr
-DEFAULT_TIMEZONE=Africa/Casablanca
-DEFAULT_CURRENCY=MAD
-ENVEOF
-        print_success ".env file created"
-    fi
+    print_step "Preparing local configuration..."
+    python setup_env.py
 
     # Run migrations
     print_step "Running database migrations..."
@@ -152,17 +127,7 @@ setup_frontend() {
         print_success "Frontend dependencies already installed"
     fi
 
-    # Create .env if not exists
-    if [ ! -f ".env" ]; then
-        print_step "Creating frontend .env..."
-        cat > .env << 'ENVEOF'
-VITE_API_URL=http://localhost:8000/api/v1
-VITE_APP_TITLE=FOUZANA ERP
-VITE_DEFAULT_LANGUAGE=fr
-VITE_DEFAULT_CURRENCY=MAD
-ENVEOF
-        print_success "Frontend .env created"
-    fi
+    python setup_env.py
 
     cd "$SCRIPT_DIR"
     echo ""
@@ -179,7 +144,8 @@ start_services() {
     echo -e "  ${BLUE}Frontend:${NC} http://localhost:5173"
     echo -e "  ${BLUE}Health:${NC}   http://localhost:8000/health"
     echo ""
-    echo -e "  ${YELLOW}Demo Login:${NC} admin / Admin123!"
+    echo -e "  ${YELLOW}First run:${NC} create an administrator with: cd backend && source venv/bin/activate && python -m app.bootstrap_admin"
+    echo -e "  ${YELLOW}Office LAN:${NC} open http://<this-computer-ip>:5173 on colleague PCs"
     echo -e "  ${YELLOW}Press Ctrl+C to stop all services${NC}"
     echo ""
 

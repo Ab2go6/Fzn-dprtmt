@@ -3,6 +3,7 @@ backend/venv/
 frontend/node_modules/
 
 # Environment
+.env
 backend/.env
 frontend/.env
 

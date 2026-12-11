@@ -83,6 +83,11 @@ export default {
   },
 
   nav: {
+    main_navigation: 'Main navigation',
+    main_menu: 'Main menu',
+    close_menu: 'Close navigation menu',
+    collapse_menu: 'Collapse navigation menu',
+    expand_menu: 'Expand navigation menu',
     dashboard: 'Dashboard',
     products: 'Products',
     categories: 'Categories',

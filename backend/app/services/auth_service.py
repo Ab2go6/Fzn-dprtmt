@@ -270,34 +270,6 @@ class AuthService:
 
         return user
 
-    async def request_password_reset(self, email: str) -> str:
-        """Generate password reset token (in production, send via email)"""
-        result = await self.db.execute(select(User).where(User.email == email))
-        user = result.scalar_one_or_none()
-
-        if not user:
-            # Don't reveal if email exists
-            return "reset_token"
-
-        # In production, generate secure token and send email
-        # For now, return a placeholder
-        reset_token = create_access_token(
-            data={"sub": str(user.id), "type": "password_reset"},
-            expires_delta=timedelta(hours=1)
-        )
-
-        await self.audit.log(
-            user_id=user.id,
-            action="update",
-            entity_type="User",
-            entity_id=user.id,
-            description_fr="Demande de réinitialisation de mot de passe",
-            description_ar="طلب إعادة تعيين كلمة المرور",
-            description_en="Password reset requested"
-        )
-
-        return reset_token
-
     async def confirm_password_reset(self, token: str, new_password: str) -> None:
         try:
             payload = decode_token(token)

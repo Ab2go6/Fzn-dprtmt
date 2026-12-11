@@ -1,59 +1,26 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.exception_handlers import http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import time
 import uuid
 
 from app.core.config import get_settings
-from app.core.database import init_db
+from app.core.database import engine
 from app.core.exceptions import AppException
 from app.api.v1.router import api_router
+from sqlalchemy import text
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
-    await init_db()
-
-    # Create default admin user if not exists
-    from app.core.database import AsyncSessionLocal
-    from app.models.user import User, UserRole, UserStatus
-    from app.core.security import get_password_hash
-    from sqlalchemy import select
-
-    async with AsyncSessionLocal() as db:
-        result = await db.execute(select(User).where(User.username == "admin"))
-        admin = result.scalar_one_or_none()
-
-        if not admin:
-            admin = User(
-                email="admin@fouzana.ma",
-                username="admin",
-                hashed_password=get_password_hash("Admin123!"),
-                full_name="Administrateur FOUZANA",
-                role=UserRole.SUPER_ADMIN,
-                status=UserStatus.ACTIVE,
-                is_superuser=True,
-                is_verified=True,
-                language="fr",
-            )
-            db.add(admin)
-            await db.commit()
-            print("✅ Default admin user created: admin / Admin123!")
-
-    print("🚀 FOUZANA ERP Backend started")
-    print(f"📖 API Docs: http://localhost:8000/docs")
-    print(f"🔧 Environment: {settings.ENVIRONMENT}")
-
+    async with engine.connect() as connection:
+        await connection.execute(text("SELECT 1"))
     yield
-
-    # Shutdown
-    print("👋 FOUZANA ERP Backend shutting down")
+    await engine.dispose()
 
 
 app = FastAPI(
@@ -130,12 +97,15 @@ async def generic_exception_handler(request: Request, exc: Exception):
 # Health check
 @app.get("/health", tags=["Health"])
 async def health_check():
-    return {
-        "status": "healthy",
-        "version": "1.0.0",
-        "environment": settings.ENVIRONMENT,
-        "timestamp": time.time(),
-    }
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database connection is unavailable",
+        ) from exc
+    return {"status": "healthy", "version": "1.0.0", "environment": settings.ENVIRONMENT, "timestamp": time.time()}
 
 
 # API routes

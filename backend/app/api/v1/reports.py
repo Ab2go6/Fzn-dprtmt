@@ -2,15 +2,17 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+from uuid import UUID
 
 from app.core.database import get_db
 from app.api.deps import get_current_user, require_permission
 from app.models.user import User
-from app.models.product import Product
+from app.models.product import Category, Product
 from app.models.supplier import Supplier, PurchaseOrder
-from app.models.customer import Customer, SalesOrder, Invoice as CustomerInvoice
-from app.models.accounting import Account, JournalEntry, AccountingInvoice
+from app.models.customer import Customer, SalesOrder, Invoice as CustomerInvoice, InvoiceItem
+from app.models.accounting import Account, JournalEntry, JournalLine, JournalStatus, AccountingInvoice
 from app.models.inventory import StockMovement, Lot
 
 router = APIRouter(tags=["Reports"])
@@ -90,7 +92,9 @@ REPORTS = {
             "name_fr": "Ventes par produit",
             "name_ar": "المبيعات حسب المنتج",
             "name_en": "Sales by Product",
-            "description_fr": "Quantités et CA par produit vendu",
+            "description_fr": "Quantités et chiffre d'affaires TTC issus des factures émises, ventilés par devise",
+            "description_en": "Sold quantities and invoiced tax-inclusive revenue, grouped by currency",
+            "description_ar": "الكميات المباعة والإيرادات شاملة الضريبة من الفواتير الصادرة، حسب العملة",
             "category": "sales",
             "params": [
                 {"name": "date_from", "type": "date", "required": True, "label": "Date début"},
@@ -509,65 +513,120 @@ async def generate_sales_by_customer_report(db: AsyncSession, params: Dict[str, 
 
 
 async def generate_sales_by_product_report(db: AsyncSession, params: Dict[str, Any]) -> List[Dict]:
-    """Generate sales by product report"""
-    # This would require joining invoice lines - simplified version
-    from app.models.product import Product
+    """Aggregate issued invoice lines by product and currency."""
+    try:
+        start_date = date.fromisoformat(params["date_from"][:10])
+        end_date = date.fromisoformat(params["date_to"][:10])
+        category_id = UUID(params["category_id"]) if params.get("category_id") else None
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="A valid date range and category ID are required") from exc
 
-    date_from = datetime.fromisoformat(params["date_from"]).replace(tzinfo=timezone.utc)
-    date_to = datetime.fromisoformat(params["date_to"]).replace(hour=23, minute=59, second=59, tzinfo=timezone.utc)
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="date_to must be on or after date_from")
 
-    query = select(Product).where(Product.is_deleted == False)
-    if params.get("category_id"):
-        from uuid import UUID
-        query = query.where(Product.category_id == UUID(params["category_id"]))
+    start_at = datetime.combine(start_date, time.min)
+    end_before = datetime.combine(end_date + timedelta(days=1), time.min)
+    query = (
+        select(
+            Product.id.label("product_id"),
+            Product.sku,
+            Product.name_fr,
+            Category.name_fr.label("category"),
+            CustomerInvoice.currency,
+            func.sum(InvoiceItem.qty).label("qty_sold"),
+            func.sum(InvoiceItem.line_total).label("revenue"),
+        )
+        .select_from(InvoiceItem)
+        .join(CustomerInvoice, InvoiceItem.invoice_id == CustomerInvoice.id)
+        .join(Product, InvoiceItem.product_id == Product.id)
+        .outerjoin(Category, Product.category_id == Category.id)
+        .where(
+            CustomerInvoice.invoice_date >= start_at,
+            CustomerInvoice.invoice_date < end_before,
+            CustomerInvoice.status.in_(("sent", "paid", "partial", "overdue")),
+            CustomerInvoice.is_deleted.is_(False),
+            Product.is_deleted.is_(False),
+        )
+    )
+    if category_id:
+        query = query.where(Product.category_id == category_id)
 
-    result = await db.execute(query)
-    products = result.scalars().all()
+    result = await db.execute(
+        query.group_by(
+            Product.id,
+            Product.sku,
+            Product.name_fr,
+            Category.name_fr,
+            CustomerInvoice.currency,
+        ).order_by(func.sum(InvoiceItem.line_total).desc())
+    )
 
-    # Mock data for now - in production you'd aggregate from invoice lines
     data = []
-    for p in products:
-        # Use qty_sold_ytd as proxy
-        data.append({
-            "product_id": str(p.id),
-            "sku": p.sku,
-            "name_fr": p.name_fr,
-            "category": p.category.name_fr if p.category else "",
-            "qty_sold": int(p.qty_sold_ytd or 0),
-            "unit_price": float(p.sale_price or 0),
-            "revenue": float(p.qty_sold_ytd or 0) * float(p.sale_price or 0),
-        })
-
-    data.sort(key=lambda x: x["revenue"], reverse=True)
+    for row in result:
+        quantity = Decimal(row.qty_sold or 0)
+        revenue = Decimal(row.revenue or 0)
+        data.append(
+            {
+                "product_id": str(row.product_id),
+                "sku": row.sku,
+                "name_fr": row.name_fr,
+                "category": row.category or "",
+                "currency": row.currency,
+                "quantity_sold": float(quantity),
+                "average_unit_price_ttc": float(revenue / quantity) if quantity else 0.0,
+                "revenue_ttc": float(revenue),
+            }
+        )
     return data
 
 
 async def generate_trial_balance_report(db: AsyncSession, params: Dict[str, Any]) -> List[Dict]:
-    """Generate trial balance report"""
-    from app.models.accounting import Account, AccountType
+    """Calculate posted journal balances through the requested date."""
+    try:
+        as_of_date = date.fromisoformat(params["as_of_date"][:10])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="A valid as_of_date is required") from exc
 
-    as_of_date = datetime.fromisoformat(params["as_of_date"]).replace(tzinfo=timezone.utc)
-
-    # Get all active accounts
+    end_before = datetime.combine(as_of_date + timedelta(days=1), time.min)
+    posted_balances = (
+        select(
+            JournalLine.account_id.label("account_id"),
+            func.sum(JournalLine.debit).label("debits"),
+            func.sum(JournalLine.credit).label("credits"),
+        )
+        .join(JournalEntry, JournalEntry.id == JournalLine.journal_id)
+        .where(
+            JournalEntry.status == JournalStatus.POSTED,
+            JournalEntry.date < end_before,
+            JournalEntry.is_deleted.is_(False),
+        )
+        .group_by(JournalLine.account_id)
+        .subquery()
+    )
     result = await db.execute(
-        select(Account).where(Account.is_deleted == False, Account.is_active == True)
+        select(
+            Account,
+            posted_balances.c.debits,
+            posted_balances.c.credits,
+        )
+        .outerjoin(posted_balances, posted_balances.c.account_id == Account.id)
+        .where(Account.is_deleted.is_(False), Account.is_active.is_(True))
         .order_by(Account.code)
     )
-    accounts = result.scalars().all()
 
-    # For each account, calculate balance from journal entries up to as_of_date
-    # This is simplified - real implementation would aggregate journal lines
     data = []
-    for acc in accounts:
-        data.append({
-            "account_code": acc.code,
-            "account_name_fr": acc.name_fr,
-            "account_type": acc.account_type.value,
-            "debit_balance": 0.0,  # Would calculate from journal lines
-            "credit_balance": 0.0,
-            "balance": 0.0,
-        })
-
+    for account, debits, credits in result:
+        net_balance = Decimal(debits or 0) - Decimal(credits or 0)
+        data.append(
+            {
+                "account_code": account.code,
+                "account_name_fr": account.name_fr,
+                "account_type": account.account_type.value,
+                "debit_balance": float(max(net_balance, Decimal("0"))),
+                "credit_balance": float(max(-net_balance, Decimal("0"))),
+                "balance": float(net_balance),
+            }
+        )
     return data
 
 

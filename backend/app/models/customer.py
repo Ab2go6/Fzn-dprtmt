@@ -113,7 +113,6 @@ class Customer(BaseModelWithSoftDelete):
 
     __table_args__ = (
         Index("ix_customers_code_status", "code", "status"),
-        Index("ix_customers_tax_id", "tax_id"),
         Index("ix_customers_sales_rep", "sales_rep_id"),
         CheckConstraint("credit_limit >= 0", name="ck_customers_credit_limit_positive"),
     )

@@ -5,11 +5,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional, List
 from sqlalchemy import (
-    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean,
+    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean, Uuid,
     Integer, Index
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
 from app.models.base import BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin
 
@@ -50,10 +49,10 @@ class Delivery(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "deliveries"
 
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
-    order_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("sales_orders.id"), nullable=False, index=True)
-    driver_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drivers.id"), nullable=True, index=True)
-    vehicle_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("vehicles.id"), nullable=True, index=True)
-    route_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("routes.id"), nullable=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("sales_orders.id"), nullable=False, index=True)
+    driver_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("drivers.id"), nullable=True, index=True)
+    vehicle_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("vehicles.id"), nullable=True, index=True)
+    route_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("routes.id"), nullable=True)
     status: Mapped[str] = mapped_column(SQLEnum(DeliveryStatus), default=DeliveryStatus.PENDING, nullable=False, index=True)
     delivery_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     planned_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
@@ -66,7 +65,7 @@ class Delivery(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     proof_of_delivery_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     latitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 8), nullable=True)
     longitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(11, 8), nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     order: Mapped["SalesOrder"] = relationship("SalesOrder", back_populates="logistics_deliveries")
@@ -95,7 +94,7 @@ class Route(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     stops_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     estimated_duration: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # minutes
     estimated_distance: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)  # km
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     deliveries: Mapped[List["Delivery"]] = relationship("Delivery", back_populates="route")
@@ -113,7 +112,7 @@ class Vehicle(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     capacity_weight: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)  # kg
     fuel_type: Mapped[str] = mapped_column(SQLEnum(FuelType), default=FuelType.DIESEL, nullable=False)
     status: Mapped[str] = mapped_column(SQLEnum(VehicleStatus), default=VehicleStatus.AVAILABLE, nullable=False, index=True)
-    driver_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drivers.id"), nullable=True)
+    driver_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("drivers.id"), nullable=True)
     last_maintenance: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     next_maintenance: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     insurance_expiry: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
@@ -121,7 +120,7 @@ class Vehicle(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     notes_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     driver: Mapped[Optional["Driver"]] = relationship("Driver", back_populates="vehicle", foreign_keys=[driver_id])
@@ -146,7 +145,7 @@ class Driver(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     notes_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     vehicle: Mapped[Optional["Vehicle"]] = relationship("Vehicle", back_populates="driver")

@@ -84,24 +84,9 @@ def install_dependencies(package_manager):
 
 
 def create_env_file():
-    """Create .env file for frontend"""
-    env_file = FRONTEND_DIR / ".env"
-    if env_file.exists():
-        return True
-
-    env_content = """# FOUZANA ERP Frontend Configuration
-VITE_API_URL=http://localhost:8000/api/v1
-VITE_APP_TITLE=FOUZANA ERP
-VITE_DEFAULT_LANGUAGE=fr
-VITE_DEFAULT_CURRENCY=MAD
-"""
-    try:
-        env_file.write_text(env_content)
-        print("✅ Created frontend .env file")
-        return True
-    except Exception as e:
-        print(f"❌ Failed to create .env: {e}")
-        return False
+    """Create or safely update the frontend's local API configuration."""
+    subprocess.run([sys.executable, "setup_env.py"], cwd=FRONTEND_DIR, check=True)
+    return True
 
 
 def start_dev_server(package_manager):
@@ -110,14 +95,15 @@ def start_dev_server(package_manager):
 
     print("\n🚀 Starting FOUZANA ERP Frontend...")
     print("🌐 Frontend: http://localhost:5173")
-    print("🔗 Backend API: http://localhost:8000/api/v1")
+    print("🔗 Backend API: proxied through the frontend server")
+    print("🏢 Office LAN: colleagues can use http://<this-computer-ip>:5173")
     print("🛑 Press Ctrl+C to stop\n")
 
     dev_cmd = {
-        "pnpm": ["pnpm", "dev"],
-        "npm": ["npm", "run", "dev"],
-        "yarn": ["yarn", "dev"],
-    }.get(package_manager, ["npm", "run", "dev"])
+        "pnpm": ["pnpm", "dev", "--host", "0.0.0.0"],
+        "npm": ["npm", "run", "dev", "--", "--host", "0.0.0.0"],
+        "yarn": ["yarn", "dev", "--host", "0.0.0.0"],
+    }.get(package_manager, ["npm", "run", "dev", "--", "--host", "0.0.0.0"])
 
     try:
         subprocess.run(dev_cmd, check=True)

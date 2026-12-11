@@ -72,6 +72,11 @@ REM Create venv if not exists
 if not exist venv (
     echo Creating virtual environment...
     python -m venv venv
+    if errorlevel 1 (
+        echo [ERROR] Could not create the backend virtual environment
+        pause
+        exit /b 1
+    )
     echo [OK] Virtual environment created
 )
 
@@ -88,38 +93,30 @@ if exist requirements.txt (
     ) else (
         pip install -r requirements.txt -q
     )
+    if errorlevel 1 (
+        echo [ERROR] Backend dependency installation failed
+        pause
+        exit /b 1
+    )
     echo [OK] Backend dependencies installed
 )
 
 REM Create .env if not exists
-if not exist .env (
-    echo Creating .env file...
-    echo # FOUZANA ERP Configuration> .env
-    echo ENVIRONMENT=development>> .env
-    echo DEBUG=true>> .env
-    echo.>> .env
-    echo # Database (SQLite for dev)>> .env
-    echo DATABASE_URL=sqlite+aiosqlite:///./fouzana.db>> .env
-    echo.>> .env
-    echo # Security>> .env
-    echo SECRET_KEY=dev-secret-key-change-in-production>> .env
-    echo ALGORITHM=HS256>> .env
-    echo ACCESS_TOKEN_EXPIRE_MINUTES=30>> .env
-    echo REFRESH_TOKEN_EXPIRE_DAYS=7>> .env
-    echo.>> .env
-    echo # CORS>> .env
-    echo CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]>> .env
-    echo.>> .env
-    echo # Localization>> .env
-    echo DEFAULT_LANGUAGE=fr>> .env
-    echo DEFAULT_TIMEZONE=Africa/Casablanca>> .env
-    echo DEFAULT_CURRENCY=MAD>> .env
-    echo [OK] .env file created
+python setup_env.py
+if errorlevel 1 (
+    echo [ERROR] Could not prepare backend configuration
+    pause
+    exit /b 1
 )
 
 REM Run migrations
 echo Running database migrations...
 alembic upgrade head
+if errorlevel 1 (
+    echo [ERROR] Database migration failed
+    pause
+    exit /b 1
+)
 echo [OK] Database migrated
 
 echo.
@@ -133,19 +130,21 @@ REM Install frontend dependencies
 if not exist node_modules (
     echo Installing frontend dependencies with %PM%...
     %PM% install
+    if errorlevel 1 (
+        echo [ERROR] Frontend dependency installation failed
+        pause
+        exit /b 1
+    )
     echo [OK] Frontend dependencies installed
 ) else (
     echo [OK] Frontend dependencies already installed
 )
 
-REM Create .env if not exists
-if not exist .env (
-    echo Creating frontend .env...
-    echo VITE_API_URL=http://localhost:8000/api/v1> .env
-    echo VITE_APP_TITLE=FOUZANA ERP>> .env
-    echo VITE_DEFAULT_LANGUAGE=fr>> .env
-    echo VITE_DEFAULT_CURRENCY=MAD>> .env
-    echo [OK] Frontend .env created
+python setup_env.py
+if errorlevel 1 (
+    echo [ERROR] Could not prepare frontend configuration
+    pause
+    exit /b 1
 )
 
 echo.
@@ -158,21 +157,23 @@ echo   API Docs: http://localhost:8000/docs
 echo   Frontend: http://localhost:5173
 echo   Health:   http://localhost:8000/health
 echo.
-echo   Demo Login: admin / Admin123!
+echo   First run: create an administrator with:
+echo     cd backend
+echo     venv\Scripts\python -m app.bootstrap_admin
+echo   Office LAN: open http://^<this-computer-ip^>:5173 on colleague PCs
 echo   Press Ctrl+C to stop all services
 echo.
 
 REM Start backend in new window
 cd /d "%SCRIPT_DIR%\backend"
-call venv\Scripts\activate.bat
-start "FOUZANA Backend" cmd /k "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+start "FOUZANA Backend" cmd /k "cd /d ""%SCRIPT_DIR%\backend"" && venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
 REM Wait for backend to start
 timeout /t 3 /nobreak >nul
 
 REM Start frontend in new window
 cd /d "%SCRIPT_DIR%\frontend"
-start "FOUZANA Frontend" cmd /k "%PM% run dev"
+start "FOUZANA Frontend" cmd /k "cd /d ""%SCRIPT_DIR%\frontend"" && %PM% run dev -- --host 0.0.0.0"
 
 echo.
 echo [OK] Both services started in separate windows
