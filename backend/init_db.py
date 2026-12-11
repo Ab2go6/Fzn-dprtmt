@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-FOUZANA ERP - Database Initialization Script
-Run with: python init_db.py
-Populates database with seed data: units, categories, default admin, etc.
+FOUZANA ERP - Reference Data Seed Script
+Run after migrations and administrator creation: python init_db.py
+Populates reference data: units, categories, accounts, and work centers.
 """
 
 import asyncio
 import sys
 from pathlib import Path
 from decimal import Decimal
+from uuid import UUID
 
 # Add backend to path
 BACKEND_DIR = Path(__file__).parent
@@ -17,37 +18,13 @@ sys.path.insert(0, str(BACKEND_DIR))
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.core.database import AsyncSessionLocal, init_db
-from app.core.security import get_password_hash
-from app.models.user import User, UserRole, UserStatus, Permission
+from app.core.database import AsyncSessionLocal
+from app.models.user import User
 from app.models.product import Category, Unit, ProductType, ProductStatus
 from app.models.supplier import Supplier, SupplierStatus, SupplierType, PaymentTerms as SupplierPaymentTerms, Warehouse
 from app.models.customer import Customer, CustomerStatus, CustomerType, PaymentTerms as CustomerPaymentTerms
 from app.models.accounting import Account, AccountType, JournalStatus
 from app.models.packaging import WorkCenter, BOMStatus
-
-
-async def seed_admin(db: AsyncSession) -> str:
-    """Create default admin user and return their ID"""
-    existing = await db.execute(select(User).where(User.username == "admin"))
-    admin = existing.scalar_one_or_none()
-    if not admin:
-        admin = User(
-            username="admin",
-            email="admin@fouzana.com",
-            full_name="Administrateur FOUZANA",
-            hashed_password=get_password_hash("Admin123!"),
-            role=UserRole.ADMIN,
-            status=UserStatus.ACTIVE,
-            is_superuser=True,
-            language="fr",
-            timezone="Africa/Casablanca",
-        )
-        db.add(admin)
-        await db.flush()
-    await db.commit()
-    print("✅ Admin user seeded")
-    return str(admin.id)
 
 
 async def seed_units(db: AsyncSession):
@@ -323,9 +300,6 @@ async def seed_accounting(db: AsyncSession):
                         break
 
             parent_id = code_to_id.get(parent_code) if parent_code else None
-            # parent_id is a UUID object, but column expects string (UUID(as_uuid=False))
-            if parent_id is not None:
-                parent_id = str(parent_id)
 
             acc = Account(
                 code=acc_data["code"],
@@ -346,7 +320,7 @@ async def seed_accounting(db: AsyncSession):
     print("✅ Chart of Accounts seeded")
 
 
-async def seed_work_centers(db: AsyncSession, admin_id: str):
+async def seed_work_centers(db: AsyncSession, admin_id: UUID):
     """Create default work centers"""
     work_centers = [
         {"code": "WC-01", "name_fr": "Ligne de conditionnement café", "name_ar": "خط تعبئة القهوة", "name_en": "Coffee Packaging Line", "description_fr": "Ligne automatisée pour café grains et moulu", "description_ar": "", "description_en": "", "capacity_per_hour": 500, "cost_per_hour": 150.0, "is_active": True, "created_by": admin_id},
@@ -379,24 +353,24 @@ async def main():
     print("   FOUZANA ERP - Database Initialization")
     print("=" * 50)
 
-    await init_db()
-    print("✅ Database initialized")
-
     async with AsyncSessionLocal() as db:
+        admin_result = await db.execute(
+            select(User).where(User.is_superuser == True).order_by(User.created_at).limit(1)
+        )
+        admin = admin_result.scalar_one_or_none()
+        if admin is None:
+            raise RuntimeError("Create the first administrator with `python -m app.bootstrap_admin` before seeding.")
+
         print("\n🌱 Seeding reference data...")
 
         await seed_units(db)
         await seed_categories(db)
         await seed_accounting(db)
-        admin_id = await seed_admin(db)
-        await seed_work_centers(db, admin_id)
+        await seed_work_centers(db, admin.id)
         await seed_sample_data(db)
 
     print("\n" + "=" * 50)
     print("✅ Database seeding complete!")
     print("=" * 50)
-    print("\nDefault admin: admin / Admin123!")
-
-
 if __name__ == "__main__":
     asyncio.run(main())

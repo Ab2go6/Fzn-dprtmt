@@ -83,6 +83,11 @@ export default {
   },
 
   nav: {
+    main_navigation: 'التنقل الرئيسي',
+    main_menu: 'القائمة الرئيسية',
+    close_menu: 'إغلاق قائمة التنقل',
+    collapse_menu: 'طي قائمة التنقل',
+    expand_menu: 'توسيع قائمة التنقل',
     dashboard: 'لوحة التحكم',
     products: 'المنتجات',
     categories: 'الفئات',

@@ -5,11 +5,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional, List
 from sqlalchemy import (
-    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean,
+    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean, Uuid,
     Integer, Index
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
 from app.models.base import BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin
 
@@ -42,7 +41,7 @@ class ProductionBOM(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     name_fr: Mapped[str] = mapped_column(String(255), nullable=False)
     name_ar: Mapped[str] = mapped_column(String(255), nullable=False)
     name_en: Mapped[str] = mapped_column(String(255), nullable=False)
-    product_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("products.id"), nullable=False, index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("products.id"), nullable=False, index=True)
     version: Mapped[str] = mapped_column(String(20), default="1.0", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     total_cost: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
@@ -50,7 +49,7 @@ class ProductionBOM(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     description_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     product: Mapped["Product"] = relationship("Product")
@@ -62,10 +61,10 @@ class ProductionBOM(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
 class ProductionBOMItem(BaseModel, UUIDMixin, TimestampMixin):
     __tablename__ = "production_bom_items"
 
-    bom_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("production_boms.id", ondelete="CASCADE"), nullable=False, index=True)
-    component_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("products.id"), nullable=False, index=True)
+    bom_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("production_boms.id", ondelete="CASCADE"), nullable=False, index=True)
+    component_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("products.id"), nullable=False, index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=1, nullable=False)
-    unit_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("units.id"), nullable=False)
+    unit_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("units.id"), nullable=False)
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=0, nullable=False)
     total_cost: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -83,19 +82,19 @@ class ProductionOrder(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "production_orders"
 
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
-    bom_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("production_boms.id"), nullable=False, index=True)
+    bom_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("production_boms.id"), nullable=False, index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=1, nullable=False)
     produced_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=0, nullable=False)
     status: Mapped[str] = mapped_column(SQLEnum(ProductionOrderStatus), default=ProductionOrderStatus.PLANNED, nullable=False, index=True)
     priority: Mapped[str] = mapped_column(SQLEnum(ProductionPriority), default=ProductionPriority.MEDIUM, nullable=False)
     start_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     end_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    work_center_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("work_centers.id"), nullable=True)
-    assigned_to: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+    work_center_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("work_centers.id"), nullable=True)
+    assigned_to: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=True)
     notes_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     bom: Mapped["ProductionBOM"] = relationship("ProductionBOM", back_populates="production_orders")
@@ -122,7 +121,7 @@ class WorkCenter(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     capacity_per_hour: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)
     cost_per_hour: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     production_orders: Mapped[List["ProductionOrder"]] = relationship("ProductionOrder", back_populates="work_center")

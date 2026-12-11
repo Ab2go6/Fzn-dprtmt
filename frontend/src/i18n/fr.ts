@@ -85,6 +85,11 @@ export default {
 
   // Navigation
   nav: {
+    main_navigation: 'Navigation principale',
+    main_menu: 'Menu principal',
+    close_menu: 'Fermer le menu de navigation',
+    collapse_menu: 'Réduire le menu de navigation',
+    expand_menu: 'Développer le menu de navigation',
     dashboard: 'Tableau de bord',
     products: 'Produits',
     categories: 'Catégories',

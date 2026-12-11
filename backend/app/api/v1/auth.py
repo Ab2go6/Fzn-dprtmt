@@ -170,13 +170,11 @@ async def change_password(
 @router.post("/forgot-password", response_model=MessageResponse)
 async def forgot_password(
     request: PasswordResetRequest,
-    db: AsyncSession = Depends(get_db),
 ):
-    auth_service = AuthService(db)
-    await auth_service.request_password_reset(request.email)
-
-    # Always return success to prevent email enumeration
-    return MessageResponse(message="If the email exists, a reset link has been sent")
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Password reset is unavailable because email delivery is not configured.",
+    )
 
 
 @router.post("/reset-password", response_model=MessageResponse)

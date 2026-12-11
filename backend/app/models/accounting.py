@@ -5,11 +5,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional, List
 from sqlalchemy import (
-    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean,
+    String, Text, ForeignKey, Enum as SQLEnum, DateTime, Numeric, Boolean, Uuid,
     Integer, Index, func, UniqueConstraint
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
 from app.models.base import BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin
 
@@ -61,14 +60,14 @@ class Account(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     name_ar: Mapped[str] = mapped_column(String(255), nullable=False)
     name_en: Mapped[str] = mapped_column(String(255), nullable=False)
     account_type: Mapped[str] = mapped_column(SQLEnum(AccountType), nullable=False, index=True)
-    parent_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("accounts.id"), nullable=True, index=True)
+    parent_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("accounts.id"), nullable=True, index=True)
     currency: Mapped[str] = mapped_column(String(3), default="MAD", nullable=False)
     current_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     description_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=True)
 
     # Relationships
     parent: Mapped[Optional["Account"]] = relationship("Account", remote_side="Account.id", backref="children")
@@ -92,8 +91,8 @@ class JournalEntry(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     total_debit: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     total_credit: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     lines_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
-    posted_by: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
+    posted_by: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=True)
     posted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     # Relationships
@@ -109,8 +108,8 @@ class JournalEntry(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
 class JournalLine(BaseModel, UUIDMixin, TimestampMixin):
     __tablename__ = "journal_lines"
 
-    journal_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=False, index=True)
-    account_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("accounts.id"), nullable=False, index=True)
+    journal_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=False, index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("accounts.id"), nullable=False, index=True)
     description_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -131,7 +130,7 @@ class AccountingInvoice(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "accounting_invoices"
 
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
-    customer_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("customers.id"), nullable=False, index=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("customers.id"), nullable=False, index=True)
     reference: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     invoice_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     due_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
@@ -146,7 +145,7 @@ class AccountingInvoice(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     notes_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     customer: Mapped["Customer"] = relationship("Customer")
@@ -163,9 +162,9 @@ class AccountingPayment(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "accounting_payments"
 
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
-    customer_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("customers.id"), nullable=True, index=True)
-    supplier_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("suppliers.id"), nullable=True, index=True)
-    invoice_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("accounting_invoices.id"), nullable=True, index=True)
+    customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("customers.id"), nullable=True, index=True)
+    supplier_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("suppliers.id"), nullable=True, index=True)
+    invoice_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(), ForeignKey("accounting_invoices.id"), nullable=True, index=True)
     payment_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="MAD", nullable=False)
@@ -175,7 +174,7 @@ class AccountingPayment(BaseModel, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     notes_fr: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_by: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     customer: Mapped[Optional["Customer"]] = relationship("Customer")

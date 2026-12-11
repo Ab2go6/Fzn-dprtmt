@@ -2,7 +2,9 @@
 
 > **Premium ERP for Food Trading Business** — Multi-language, Multi-currency, Full Traceability
 
-A comprehensive ERP system designed for Moroccan food trading companies dealing in coffee, beans, spices, dried fruits, olive oil, honey, and similar products. Connects all departments: inventory/stock with lot/expiry tracking, purchasing/supplier management, sales/customer orders, accounting/financials, deliveries/logistics, packaging/production (BOM), and ticketing.
+A multi-language ERP application for Moroccan food-trading workflows, including inventory, purchasing, sales, accounting, deliveries, and packaging/production.
+
+**Readiness:** This repository is a development-stage product, not a certified accounting system or a production installer. Validate workflows, permissions, reports, backup/restore, and local legal requirements before relying on it for company records.
 
 **Product Brand:** ARRAOUA (used in packaging/production module)
 
@@ -10,23 +12,23 @@ A comprehensive ERP system designed for Moroccan food trading companies dealing 
 
 ## ✨ Features
 
-### Core Modules
-- **📦 Inventory & Products** — Categories, variants, units, lot/expiry tracking, multi-unit conversions, stock movements
-- **🏭 Purchasing & Suppliers** — Supplier management, purchase orders, receipts, warehouses, supplier prices
-- **👥 Customers & Sales** — Customer management, addresses, contacts, price lists, sales orders, invoices, payments
-- **💰 Accounting & Finance** — Chart of accounts (Moroccan standard), journal entries, invoices, payments, financial reports
-- **📦 Packaging & Production** — Bill of Materials (BOM), production orders, work centers, cost tracking
-- **🚚 Deliveries & Logistics** — Delivery management, routes, vehicles, drivers, proof of delivery
-- **⚙️ Settings & Administration** — Users, roles, permissions, localization, company settings
+### Implemented Areas
+- **Inventory & products** — Product catalog, stock movements, lots, and expiry tracking
+- **Purchasing & suppliers** — Supplier records, purchase workflows, warehouses, and receipts
+- **Customers & sales** — Customer records, orders, invoices, and payments
+- **Accounting** — Accounts, journals, and data-backed sales and trial-balance reports
+- **Packaging & production** — Bills of materials, work centers, and production orders
+- **Deliveries & logistics** — Deliveries, routes, vehicles, and drivers
+- **Administration** — Users, roles, permissions, and localization
 
-### Technical Highlights
-- **🌍 Multi-language** — French, Arabic (RTL), English with react-i18next
-- **💱 Multi-currency** — Native MAD support with exchange rates
-- **🎨 Premium UX** — Dark/light/system themes, command palette (⌘K), keyboard shortcuts, animations
-- **🔐 RBAC** — 8 roles, 30+ permissions (super_admin, admin, manager, sales, warehouse, accounting, driver, viewer)
-- **📊 Audit Trail** — Full audit logging on all entities
-- **🗑️ Soft Deletes** — Recoverable deletions everywhere
-- **📱 Responsive** — Works on desktop, tablet, mobile
+The presence of a screen or API does not mean every business workflow has been fully verified. Reconcile financial and stock outputs against known company transactions before operational use.
+
+### Technical Overview
+- French, Arabic (RTL), and English interfaces
+- FastAPI, SQLAlchemy async, and PostgreSQL for shared deployments
+- SQLite support for local development
+- Role-based access control and audit logging
+- React, TypeScript, and Vite frontend
 
 ---
 
@@ -74,22 +76,24 @@ nexora-erp/
 - **pnpm** (recommended) or npm/yarn
 - **Git**
 
-### Option 1: One-Command Start (Linux/macOS)
+### Local development (Linux/macOS)
 ```bash
-git clone <your-repo>
-cd nexora-erp
+git clone https://github.com/Ab2go6/Fzn-dprtmt.git
+cd Fzn-dprtmt
 chmod +x start.sh
 ./start.sh
 ```
 
-### Option 2: One-Command Start (Windows)
+The Windows development launcher is `start.bat`. These launchers are for development on one machine; they are not production installers.
+
+### Local development (Windows)
 ```cmd
-git clone <your-repo>
-cd nexora-erp
+git clone https://github.com/Ab2go6/Fzn-dprtmt.git
+cd Fzn-dprtmt
 start.bat
 ```
 
-### Option 3: Manual Start
+The launchers apply database migrations and run development servers. For manual setup, install backend dependencies from `backend/requirements.txt`, run `alembic upgrade head` from `backend/`, then run the frontend with `npm install` and `npm run dev` from `frontend/`.
 
 **Backend:**
 ```bash
@@ -116,7 +120,7 @@ pnpm dev                  # or npm run dev
 
 | Service | URL | Credentials |
 |---------|-----|-------------|
-| **Frontend** | http://localhost:5173 | admin / Admin123! |
+| **Frontend** | http://localhost:5173 | Create the first administrator; there are no default credentials |
 | **Backend API** | http://localhost:8000 | — |
 | **API Docs (Swagger)** | http://localhost:8000/docs | — |
 | **Health Check** | http://localhost:8000/health | — |
@@ -125,8 +129,8 @@ pnpm dev                  # or npm run dev
 
 ## 🗄️ Database
 
-### Development (SQLite - Default)
-Zero-configuration, file-based at `backend/nexora.db`
+### Development (SQLite)
+SQLite is the default for local, single-user development. It is not the recommended database for a shared company deployment.
 
 ### Production (PostgreSQL)
 ```bash
@@ -138,64 +142,31 @@ Run migrations:
 alembic upgrade head
 ```
 
-### Seed Reference Data
+### Provision administrator and seed reference data
 ```bash
 cd backend
+python -m app.bootstrap_admin
 python init_db.py
 ```
-Creates: Units, Categories, Chart of Accounts (Moroccan standard), Work Centers, Default Admin
+The first command interactively creates a super administrator. The second seeds units, categories, accounts, and work centers. Never share administrator credentials.
 
 ---
 
-## 📦 Deployment (On-Premise)
+## 📦 Shared office deployment (Docker Compose)
 
-### Using Native Processes (No Docker)
+Use one reliable, always-on office host with PostgreSQL; colleagues access the app in a browser. **Do not deploy the current frontend build yet:** `npm run build` presently fails TypeScript checks and the frontend must be corrected first. Once that blocker is resolved, copy `.env.example` to `.env`, set a long random `SECRET_KEY` and a URL-safe `POSTGRES_PASSWORD`, then start the services:
 
-**Backend Service** (systemd example):
-```ini
-# /etc/systemd/system/fouzana-backend.service
-[Unit]
-Description=FOUZANA ERP Backend
-After=network.target postgresql.service
-
-[Service]
-Type=exec
-User=fouzana
-WorkingDirectory=/opt/fouzana-erp/backend
-Environment=PATH=/opt/fouzana-erp/backend/venv/bin
-ExecStart=/opt/fouzana-erp/backend/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-**Frontend** (Nginx + Static Files):
 ```bash
-cd frontend
-pnpm build
-# Copy dist/ to /var/www/nexora
+cp .env.example .env
+# Edit .env and set POSTGRES_PASSWORD and SECRET_KEY
+docker compose up -d --build
+docker compose exec backend python -m app.bootstrap_admin
+docker compose exec backend python init_db.py
 ```
 
-```nginx
-# /etc/nginx/sites-available/nexora
-server {
-    listen 80;
-    server_name erp.yourdomain.com;
-    root /var/www/nexora;
-    index index.html;
+Open `http://<office-host>:8080` (or the configured `FOUZANA_HTTP_PORT`). The Compose setup exposes the web frontend only; backend and database remain on an internal Docker network. **Do not expose the HTTP port directly to the public internet.** Configure HTTPS through a trusted reverse proxy before remote access. Take regular database backups and test restores before storing live company data.
 
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    location /api/ {
-        proxy_pass http://localhost:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-}
-```
+This Compose configuration is a deployment foundation, not a managed installer or backup solution. Confirm the host's power, network, update, access-control, and recovery arrangements with your IT administrator.
 
 ---
 
@@ -206,17 +177,13 @@ server {
 ENVIRONMENT=production
 DEBUG=false
 DATABASE_URL=postgresql+asyncpg://...
-SECRET_KEY=your-32-char-min-secret-key
+SECRET_KEY=<at-least-32-random-characters>
 CORS_ORIGINS=["https://erp.yourdomain.com"]
 DEFAULT_LANGUAGE=fr
 DEFAULT_TIMEZONE=Africa/Casablanca
 DEFAULT_CURRENCY=MAD
-SMTP_HOST=smtp.yourprovider.com
-SMTP_PORT=587
-SMTP_USER=...
-SMTP_PASSWORD=...
-REDIS_URL=redis://localhost:6379/0
 ```
+Password-reset email delivery is not configured; the endpoint returns `503` rather than claiming that a reset email was sent. Configure and test a real mail provider before enabling that workflow.
 
 ### Frontend (.env)
 ```env
@@ -285,14 +252,12 @@ python init_db.py
 cd frontend
 # Dev server
 pnpm dev
-# Type check
-pnpm typecheck
+# Type check and production build
+npm run build
 # Lint
-pnpm lint
-# Build
-pnpm build
+npm run lint
 # Preview build
-pnpm preview
+npm run preview
 ```
 
 ### Code Style
